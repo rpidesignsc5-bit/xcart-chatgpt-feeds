@@ -1,0 +1,58 @@
+name: Refresh SCP and PFYC feeds
+
+on:
+  schedule:
+    - cron: "47 9,21 * * *"   # about 4:47am and 4:47pm Eastern
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: xcart-feeds
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - store: scp
+            name: Southern Car Parts
+            site: https://www.southerncarparts.com
+          - store: pfyc
+            name: PFYC
+            site: https://www.pfyc.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the X-Cart Google feed
+        run: |
+          curl -sfL --retry 3 --retry-delay 20 --max-time 600 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" \
+            -o feed.xml "${{ matrix.site }}/?target=google_feed"
+          ls -l feed.xml
+
+      - name: Build the ChatGPT feed
+        run: |
+          python3 build_xcart_feed.py feed.xml ${{ matrix.store }}-openai-feed.jsonl "${{ matrix.name }}" "${{ matrix.site }}" | tee build.log
+          rows=$(grep -o 'rows=[0-9]*' build.log | cut -d= -f2)
+          if [ "${rows:-0}" -lt 20000 ]; then
+            echo "Only ${rows:-0} rows, keeping the old feed"
+            exit 1
+          fi
+          gzip -9 -n -f ${{ matrix.store }}-openai-feed.jsonl
+
+      - name: Publish to the ${{ matrix.store }} branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && mv ${{ matrix.store }}-openai-feed.jsonl.gz out/
+          cd out
+          git init -q -b ${{ matrix.store }}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Feed refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ${{ matrix.store }}
