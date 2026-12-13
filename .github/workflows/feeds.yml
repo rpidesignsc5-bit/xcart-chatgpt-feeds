@@ -1,4 +1,4 @@
-name: Refresh SCP and PFYC feeds
+name: Refresh SCP, PFYC and RPI feeds
 
 on:
   schedule:
@@ -21,9 +21,15 @@ jobs:
           - store: scp
             name: Southern Car Parts
             site: https://www.southerncarparts.com
+            min_rows: 20000
           - store: pfyc
             name: PFYC
             site: https://www.pfyc.com
+            min_rows: 20000
+          - store: rpi
+            name: RPI Designs
+            site: https://www.rpidesigns.com
+            min_rows: 8000
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +44,7 @@ jobs:
         run: |
           python3 build_xcart_feed.py feed.xml ${{ matrix.store }}-openai-feed.jsonl "${{ matrix.name }}" "${{ matrix.site }}" | tee build.log
           rows=$(grep -o 'rows=[0-9]*' build.log | cut -d= -f2)
-          if [ "${rows:-0}" -lt 20000 ]; then
+          if [ "${rows:-0}" -lt ${{ matrix.min_rows }} ]; then
             echo "Only ${rows:-0} rows, keeping the old feed"
             exit 1
           fi
