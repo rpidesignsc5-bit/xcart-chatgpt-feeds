@@ -8,9 +8,10 @@ values) so the mapping can be checked.
 
 Usage: build_suredone_feed.py out.jsonl "Seller Name" https://www.site.com
 """
-import json, os, re, sys, time, html, collections, urllib.request, urllib.error
+import json, os, re, sys, time, html, collections, urllib.request, urllib.error, urllib.parse
 
-API = "https://api.suredone.com/v1/editor/items"
+QUERY = os.environ.get("SUREDONE_QUERY", "stock:>0 price:>0")
+API = "https://api.suredone.com/v1/search/items/" + urllib.parse.quote(QUERY, safe=":=<>")
 out_path, seller, site = sys.argv[1], sys.argv[2], sys.argv[3].rstrip("/")
 headers = {
     "X-Auth-User": os.environ["SUREDONE_USER"],
@@ -22,7 +23,7 @@ headers = {
 
 def get(page):
     for attempt in range(6):
-        req = urllib.request.Request(f"{API}?page={page}&sort=id", headers=headers)
+        req = urllib.request.Request(f"{API}?page={page}", headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return json.load(r)
@@ -64,9 +65,18 @@ with open(out_path, "w") as out:
         data = get(page)
         total = data.get("all", total)
         items = [v for k, v in data.items() if k.isdigit() and isinstance(v, dict)]
-        if not items or page > 5000:
+        if not items or page > 1100:
             break
         count += len(items)
+        if page == 1:
+            print(f"query={QUERY} total={total} per_page={len(items)}", flush=True)
+            keys = collections.Counter(k for it in items for k, v in it.items() if v not in (None, "", "0", 0, [], {}))
+            print("fields: " + ", ".join(sorted(keys)), flush=True)
+            flag = re.compile(r"status|state|store|site|web|google|channel|enabled|active|visib|bigcommerce|shopify|walmart|ebay(id|skip)|amzn|skip", re.I)
+            for k in sorted(keys):
+                if flag.search(k):
+                    vals = list(dict.fromkeys(str(it.get(k))[:40] for it in items if it.get(k) not in (None, "")))[:4]
+                    print(f"  {k} ({keys[k]}/{len(items)}): {vals}", flush=True)
         for it in items:
             for k, v in it.items():
                 if v not in (None, "", "0", 0, [], {}):
