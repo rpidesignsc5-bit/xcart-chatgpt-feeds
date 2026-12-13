@@ -10,7 +10,7 @@ Usage: build_suredone_feed.py out.jsonl "Seller Name" https://www.site.com
 """
 import json, os, re, sys, time, html, collections, urllib.request, urllib.error, urllib.parse
 
-QUERY = os.environ.get("SUREDONE_QUERY", "stock:>0 price:>0")
+QUERY = os.environ.get("SUREDONE_QUERY", "stock:>0 googleskip:-=alwaysSkip")
 API = "https://api.suredone.com/v1/search/items/" + urllib.parse.quote(QUERY, safe=":=<>")
 out_path, seller, site = sys.argv[1], sys.argv[2], sys.argv[3].rstrip("/")
 headers = {
@@ -60,6 +60,7 @@ rows = skipped = 0
 seen = set()
 page, total = 1, None
 count = 0
+why = collections.Counter()
 with open(out_path, "w") as out:
     while True:
         data = get(page)
@@ -71,7 +72,7 @@ with open(out_path, "w") as out:
         if page == 1:
             print(f"query={QUERY} total={total} per_page={len(items)}", flush=True)
             keys = collections.Counter(k for it in items for k, v in it.items() if v not in (None, "", "0", 0, [], {}))
-            print("fields: " + ", ".join(sorted(keys)), flush=True)
+            print("fields: " + ", ".join(k for k in sorted(keys) if not re.match(r"(ebay|shopify|amzn|walmart|bigcommerce)", k)), flush=True)
             flag = re.compile(r"status|state|store|site|web|google|channel|enabled|active|visib|bigcommerce|shopify|walmart|ebay(id|skip)|amzn|skip", re.I)
             for k in sorted(keys):
                 if flag.search(k):
@@ -88,6 +89,7 @@ with open(out_path, "w") as out:
             except ValueError:
                 price = 0
             if not sku or not title or price <= 0 or sku in seen:
+                why["nosku" if not sku else "notitle" if not title else "noprice" if price <= 0 else "dup"] += 1
                 skipped += 1
                 continue
             seen.add(sku)
@@ -126,12 +128,13 @@ with open(out_path, "w") as out:
             if gtin:
                 row["gtin"] = gtin
             if not row["image_url"]:
+                why["noimage"] += 1
                 skipped += 1
                 continue
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             rows += 1
         if page % 50 == 0:
-            print(f"page {page} items {count}/{total} rows {rows}", flush=True)
+            print(f"page {page} items {count}/{total} rows {rows} skips {dict(why)}", flush=True)
         if total and count >= int(total):
             break
         page += 1
