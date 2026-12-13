@@ -10,7 +10,7 @@ Usage: build_suredone_feed.py out.jsonl "Seller Name" https://www.site.com
 """
 import json, os, re, sys, time, html, collections, urllib.request, urllib.error, urllib.parse
 
-QUERY = os.environ.get("SUREDONE_QUERY", "stock:>0 googleskip:-=alwaysSkip")
+QUERY = os.environ.get("SUREDONE_QUERY", "stock:>0 googleskip:-=alwaysSkip status:=publish")
 API = "https://api.suredone.com/v1/search/items/" + urllib.parse.quote(QUERY, safe=":=<>")
 out_path, seller, site = sys.argv[1], sys.argv[2], sys.argv[3].rstrip("/")
 headers = {
