@@ -1,4 +1,4 @@
-name: Refresh SCP, PFYC and RPI feeds
+name: Refresh SCP, PFYC, RPI and MMP feeds
 
 on:
   schedule:
@@ -62,3 +62,43 @@ jobs:
           git add .
           git commit -qm "Feed refresh $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ${{ matrix.store }}
+
+  mmp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the MMP ChatGPT feed from SureDone
+        id: build
+        env:
+          SUREDONE_USER: ${{ secrets.SUREDONE_USER }}
+          SUREDONE_TOKEN: ${{ secrets.SUREDONE_TOKEN }}
+        run: |
+          if [ -z "$SUREDONE_USER" ] || [ -z "$SUREDONE_TOKEN" ]; then
+            echo "SureDone secrets not set yet, skipping MMP"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 build_suredone_feed.py mmp-openai-feed.jsonl "Madison Motor Parts" "https://madisonmotorparts.com" | tee build.log
+          head -60 fields.txt
+          rows=$(grep -o 'rows=[0-9]*' build.log | cut -d= -f2)
+          if [ "${rows:-0}" -lt 1000 ]; then
+            echo "Only ${rows:-0} rows, keeping the old feed"
+            exit 1
+          fi
+          gzip -9 -n -f mmp-openai-feed.jsonl
+
+      - name: Publish to the mmp branch
+        if: steps.build.outputs.skip != '1'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && mv mmp-openai-feed.jsonl.gz fields.txt out/
+          cd out
+          git init -q -b mmp
+          git config user.name "feed-bot"
+          git config user.email "feed-bot@localhost"
+          git add .
+          git commit -qm "Feed refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" mmp
