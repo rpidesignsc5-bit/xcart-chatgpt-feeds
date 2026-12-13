@@ -58,6 +58,7 @@ fill = collections.Counter()
 rows = skipped = 0
 seen = set()
 page, total = 1, None
+count = 0
 with open(out_path, "w") as out:
     while True:
         data = get(page)
@@ -65,6 +66,7 @@ with open(out_path, "w") as out:
         items = [v for k, v in data.items() if k.isdigit() and isinstance(v, dict)]
         if not items or page > 5000:
             break
+        count += len(items)
         for it in items:
             for k, v in it.items():
                 if v not in (None, "", "0", 0, [], {}):
@@ -118,6 +120,10 @@ with open(out_path, "w") as out:
                 continue
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             rows += 1
+        if page % 50 == 0:
+            print(f"page {page} items {count}/{total} rows {rows}", flush=True)
+        if total and count >= int(total):
+            break
         page += 1
 
 with open("fields.txt", "w") as f:
