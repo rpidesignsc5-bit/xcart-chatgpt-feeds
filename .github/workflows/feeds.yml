@@ -2,7 +2,7 @@ name: Refresh SCP, PFYC, RPI and MMP feeds
 
 on:
   schedule:
-    - cron: "47 9,21 * * *"   # about 4:47am and 4:47pm Eastern
+    - cron: "47 1-22/3 * * *"   # every 3 hours, since GitHub sometimes skips scheduled runs
   workflow_dispatch:
 
 permissions:
