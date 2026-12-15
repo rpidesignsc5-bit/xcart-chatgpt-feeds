@@ -111,7 +111,7 @@ jobs:
 
       - name: Build the Big Worm Graphix ChatGPT feed from the BigCommerce storefront
         run: |
-          python3 build_bigcommerce_feed.py https://bigwormgraphix.com bwg-openai-feed.jsonl "Big Worm Graphix" | tee build.log
+          python3 build_bigcommerce_feed.py https://bigwormgraphix.com bwg-openai-feed.jsonl "Big Worm Graphix" "" https://www.bigwormgraphix.com | tee build.log
           rows=$(grep -o 'rows=[0-9]*' build.log | cut -d= -f2)
           if [ "${rows:-0}" -lt 200 ]; then
             echo "Only ${rows:-0} rows, keeping the old feed"
