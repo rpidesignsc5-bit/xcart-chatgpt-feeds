@@ -102,3 +102,32 @@ jobs:
           git add .
           git commit -qm "Feed refresh $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" mmp
+
+  bwg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Big Worm Graphix ChatGPT feed from the BigCommerce storefront
+        run: |
+          python3 build_bigcommerce_feed.py https://bigwormgraphix.com bwg-openai-feed.jsonl "Big Worm Graphix" | tee build.log
+          rows=$(grep -o 'rows=[0-9]*' build.log | cut -d= -f2)
+          if [ "${rows:-0}" -lt 200 ]; then
+            echo "Only ${rows:-0} rows, keeping the old feed"
+            exit 1
+          fi
+          gzip -9 -n -f bwg-openai-feed.jsonl
+
+      - name: Publish to the bwg branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && mv bwg-openai-feed.jsonl.gz out/
+          cd out
+          git init -q -b bwg
+          git config user.name "feed-bot"
+          git config user.email "feed-bot@localhost"
+          git add .
+          git commit -qm "Feed refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bwg
