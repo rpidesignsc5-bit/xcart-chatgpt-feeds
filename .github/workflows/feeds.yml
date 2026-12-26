@@ -56,6 +56,7 @@ jobs:
         run: |
           mkdir out && mv ${{ matrix.store }}-openai-feed.jsonl.gz out/
           sed 's/></>\n</g' feed.xml | gzip -9 -n > out/${{ matrix.store }}-meta-feed.xml.gz
+          python3 build_x_feed.py feed.xml out/${{ matrix.store }}-x-feed.csv || rm -f out/${{ matrix.store }}-x-feed.csv
           cd out
           git init -q -b ${{ matrix.store }}
           git config user.name "github-actions[bot]"
